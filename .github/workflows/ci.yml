@@ -198,7 +198,9 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: [check, render-service, e2e]
-    runs-on: [self-hosted, Linux, ARM64, botlearn-runner-us]
+    runs-on:
+      - codebuild-botlearn-runner-cb-hk-${{ github.run_id }}-${{ github.run_attempt }}
+      - cb-open-maic-cn-test
     timeout-minutes: 60
     permissions:
       contents: read
