@@ -166,7 +166,8 @@ jobs:
 
   e2e:
     name: E2E Tests
-    runs-on: ubuntu-latest
+    # The locked Playwright browsers support Ubuntu 24.04, not ubuntu-latest 26.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -198,7 +199,9 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: [check, render-service, e2e]
-    runs-on: [self-hosted, Linux, ARM64, botlearn-runner-us]
+    runs-on:
+      - codebuild-botlearn-runner-cb-hk-${{ github.run_id }}-${{ github.run_attempt }}
+      - cb-open-maic-cn-test
     timeout-minutes: 60
     permissions:
       contents: read
