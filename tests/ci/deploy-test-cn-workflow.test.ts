@@ -14,7 +14,11 @@ describe('China Test deployment workflow', () => {
       "github.event_name == 'push' || github.event_name == 'workflow_dispatch'",
     );
     expect(cnJob).toContain('needs: [check, render-service, e2e]');
-    expect(cnJob).toContain('runs-on: [self-hosted, Linux, ARM64, botlearn-runner-us]');
+    expect(cnJob).toContain(
+      'codebuild-botlearn-runner-cb-hk-${{ github.run_id }}-${{ github.run_attempt }}',
+    );
+    expect(cnJob).toContain('cb-open-maic-cn-test');
+    expect(cnJob).not.toContain('botlearn-runner-us');
     expect(cnJob).toContain('fetch-depth: 0');
     expect(cnJob).toContain('test "$GITHUB_REF" = refs/heads/main');
     expect(cnJob).toContain('test "$(uname -m)" = aarch64');
@@ -63,12 +67,17 @@ describe('China Test deployment workflow', () => {
     );
   });
 
-  test('keeps the legacy manual publisher US-only', () => {
+  test('rejects the retired US manual deployment without accessing its host', () => {
     const dispatch = legacy.split('workflow_dispatch:', 2)[1].split('env:', 2)[0];
     expect(dispatch).toContain('default: us');
     expect(dispatch).toContain('          - us\n');
     expect(dispatch).not.toContain('          - cn\n');
     expect(dispatch).not.toContain('          - both\n');
+    expect(legacy).toContain('runs-on: ubuntu-latest');
+    expect(legacy).toContain('Reject retired host deployment');
+    expect(legacy).toContain('exit 1');
+    expect(legacy).not.toContain('/www/devops');
+    expect(legacy).not.toContain('self-hosted');
     expect(legacy).not.toContain('ECR_CN_REPOSITORY');
     expect(legacy).not.toContain('Push to CN ECR');
     expect(legacy).not.toContain('dkr.ecr.cn-northwest-1.amazonaws.com.cn');
