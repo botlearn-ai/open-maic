@@ -83,3 +83,43 @@ describe('China Test deployment workflow', () => {
     expect(legacy).not.toContain('dkr.ecr.cn-northwest-1.amazonaws.com.cn');
   });
 });
+
+const production = readFileSync(
+  resolve(__dirname, '../../.github/workflows/docker-build.yml'),
+  'utf-8',
+);
+const ecrLogin = readFileSync(
+  resolve(__dirname, '../../.github/actions/ecr-login/action.yml'),
+  'utf-8',
+);
+
+test('production uses trusted ARM CodeBuild with separate US OIDC and CN credentials', () => {
+  expect(production).toContain("if: github.ref == 'refs/heads/main'");
+  expect(production).toContain(
+    'codebuild-botlearn-runner-cb-hk-${{ github.run_id }}-${{ github.run_attempt }}',
+  );
+  expect(production).toContain('open-maic-prod-us-publish');
+  expect(production).toContain("allowed-account-ids: '928112001319'");
+  expect(production).toContain('unset-current-credentials: true');
+  expect(production).toContain('test "$(uname -m)" = aarch64');
+  expect(production).toContain('--platform linux/arm64');
+  expect(production).toContain('workflow_dispatch:');
+  expect(production).not.toContain('  push:');
+  expect(production).not.toContain('self-hosted');
+  expect(production).not.toContain('AWS_US_ACCESS_KEY_ID');
+  expect(production).not.toContain('allow-ambient-credentials:');
+  expect(production.indexOf('Assume dedicated US publisher')).toBeLessThan(
+    production.indexOf('Log in to US ECR'),
+  );
+  expect(production.indexOf('Log in to US ECR')).toBeLessThan(
+    production.indexOf('Log in to CN ECR'),
+  );
+  expect(production).toContain('access-key-id: ${{ secrets.AWS_CN_ACCESS_KEY_ID }}');
+  const staticCredentials = ecrLogin
+    .split('- name: Configure static AWS credentials')[1]
+    .split('- name: Use ambient AWS credentials')[0];
+  expect(staticCredentials).toContain('unset-current-credentials: true');
+  expect(staticCredentials).toContain('aws-session-token: ${{ inputs.session-token }}');
+  expect(ecrLogin).toContain('elif [ "$ALLOW_AMBIENT_CREDENTIALS" != "true" ]; then');
+  expect(ecrLogin).toContain('AUTHENTICATED_ECR_REGISTRY');
+});
