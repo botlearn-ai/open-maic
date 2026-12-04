@@ -194,7 +194,7 @@ jobs:
           retention-days: 7
 
   deploy-cn-test:
-    name: Publish and deploy China Test
+    name: Publish signed China Test candidate
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
@@ -236,7 +236,7 @@ jobs:
           repositories: aibrary-devops
           permission-contents: read
 
-      - name: Check out deployment action
+      - name: Check out reviewed Test publication action
         uses: actions/checkout@v4
         with:
           repository: readai-team/aibrary-devops
@@ -244,6 +244,9 @@ jobs:
           token: ${{ steps.devops-token.outputs.token }}
           path: .devops
           persist-credentials: false
+
+      - name: Verify the registered China Test database contract
+        run: node scripts/check-cn-test-schema.mjs
 
       - name: Prepare isolated Docker client configuration
         run: |
@@ -300,12 +303,39 @@ jobs:
             --tag "$image" .
           docker buildx imagetools inspect "$image"
 
-      - name: Promote and restart China Test
-        uses: ./.devops/.github/actions/deploy-test-cn
+      - name: Verify the immutable candidate and source revision
+        id: verified
+        run: |
+          set -euo pipefail
+          response="$(aws ecr batch-get-image --region "$CN_REGION" \
+            --repository-name "$ECR_REPOSITORY" --image-ids "imageTag=$CANDIDATE_TAG" --output json)"
+          digest="$(jq -er '.images | select(length == 1) | .[0].imageId.imageDigest' <<< "$response")"
+          jq -e '.failures | length == 0' <<< "$response" >/dev/null
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          manifest="$(jq -er '.images[0].imageManifest' <<< "$response")"
+          test "sha256:$(printf '%s' "$manifest" | sha256sum | cut -d ' ' -f 1)" = "$digest"
+          image="$CN_REGISTRY/$ECR_REPOSITORY@$digest"
+          docker pull --platform linux/arm64 "$image"
+          test "$(docker image inspect "$image" --format '{{.Os}}/{{.Architecture}}')" = linux/arm64
+          test "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Assume the registered China Test signing role
+        if: github.event_name == 'push'
+        uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c # v6.2.3
         with:
-          product: open-maic
-          source-sha: ${{ github.sha }}
-          source-directory: .
+          role-to-assume: arn:aws-cn:iam::247328583315:role/open-maic-test-cn-deploy
+          aws-region: cn-northwest-1
+          audience: sts.amazonaws.com.cn
+          allowed-account-ids: '247328583315'
+          unset-current-credentials: true
+
+      - name: Sign the verified China Test runtime
+        if: github.event_name == 'push'
+        uses: ./.devops/.github/actions/sign-test-cn-image
+        with:
+          service: open-maic
+          digest: ${{ steps.verified.outputs.digest }}
 
       - name: Cleanup isolated Docker state
         if: always()
