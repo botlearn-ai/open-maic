@@ -333,6 +333,8 @@ jobs:
       - name: Sign the verified China Test runtime
         if: github.event_name == 'push'
         uses: ./.devops/.github/actions/sign-test-cn-image
+        env:
+          COSIGN_REPOSITORY: ${{ env.CN_REGISTRY }}/${{ env.ECR_REPOSITORY }}
         with:
           service: open-maic
           digest: ${{ steps.verified.outputs.digest }}
